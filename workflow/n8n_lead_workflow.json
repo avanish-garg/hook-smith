@@ -1,0 +1,380 @@
+{
+  "name": "Aviara Labs - AI Lead Automation System",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "incoming-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "7a35368a-b8d4-4e2b-bbd7-559d8c067d01",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [
+        100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const { name, email, company, message } = $input.item.json.body || {};\n\n// Simple email validation regex\nconst emailRegex = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;\n\nif (!name || !email || !company) {\n  throw new Error(\"Missing required input fields: name, email, and company must be provided.\");\n}\n\nif (!emailRegex.test(email.trim())) {\n  throw new Error(\"Invalid email format provided.\");\n}\n\nreturn {\n  json: {\n    name: name.trim(),\n    email: email.trim(),\n    company: company.trim(),\n    message: (message || \"\").trim()\n  }\n};"
+      },
+      "id": "e44d578b-d51d-4001-92b1-127bcfb92d02",
+      "name": "Validate Input Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/api/v1/enrich",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"name\": \"{{ $json.name }}\",\n  \"email\": \"{{ $json.email }}\",\n  \"company\": \"{{ $json.company }}\"\n}",
+        "options": {
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "id": "b3e0988e-49b0-4f51-bceb-24022a10689b",
+      "name": "Call Enrichment API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        540,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "header_api_key_auth",
+          "name": "FastAPI Key Authentication"
+        }
+      },
+      "onError": "retry",
+      "retryOnFail": true,
+      "maxRetries": 3,
+      "waitBetweenRetries": 2000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/api/v1/classify",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"message\": \"{{ $('Validate Input Data').item.json.message || 'No message provided.' }}\"\n}",
+        "options": {}
+      },
+      "id": "c1f7823b-01a2-4a0b-8d1e-8e8eef8e244b",
+      "name": "Call Intent Classification API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        760,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "header_api_key_auth",
+          "name": "FastAPI Key Authentication"
+        }
+      },
+      "onError": "retry",
+      "retryOnFail": true,
+      "maxRetries": 3,
+      "waitBetweenRetries": 2000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/api/v1/leads",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"name\": \"{{ $('Validate Input Data').item.json.name }}\",\n  \"email\": \"{{ $('Validate Input Data').item.json.email }}\",\n  \"company\": \"{{ $('Validate Input Data').item.json.company }}\",\n  \"message\": \"{{ $('Validate Input Data').item.json.message }}\",\n  \"linkedin_url\": \"{{ $('Call Enrichment API').item.json.linkedin_url }}\",\n  \"company_size\": \"{{ $('Call Enrichment API').item.json.company_size }}\",\n  \"industry\": \"{{ $('Call Enrichment API').item.json.industry }}\",\n  \"intent\": \"{{ $json.intent }}\",\n  \"confidence\": {{ $json.confidence }}\n}",
+        "options": {}
+      },
+      "id": "d0f1a91e-45fa-4c7b-8456-cc89abf2824b",
+      "name": "Store Structured Lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        980,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "header_api_key_auth",
+          "name": "FastAPI Key Authentication"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataType": "string",
+        "value1": "={{ $('Call Intent Classification API').item.json.intent }}",
+        "rules": {
+          "rules": [
+            {
+              "value2": "sales_enquiry"
+            },
+            {
+              "value2": "partnership"
+            },
+            {
+              "value2": "support"
+            }
+          ]
+        },
+        "fallbackOutput": 3
+      },
+      "id": "a90b84c8-b21d-4001-a1b2-cc31e840d21a",
+      "name": "Route by Intent",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://httpbin.org/post",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \"🚨 *High Priority Lead* 🚨\\n*Name:* {{ $('Validate Input Data').item.json.name }}\\n*Company:* {{ $('Validate Input Data').item.json.company }}\\n*Email:* {{ $('Validate Input Data').item.json.email }}\\n*Intent:* {{ $('Call Intent Classification API').item.json.intent }} ({{ $('Call Intent Classification API').item.json.confidence * 100 }}% confidence)\\n*Company Size:* {{ $('Call Enrichment API').item.json.company_size }}\\n*Industry:* {{ $('Call Enrichment API').item.json.industry }}\\n*LinkedIn:* {{ $('Call Enrichment API').item.json.linkedin_url }}\\n*Message:* {{ $('Validate Input Data').item.json.message }}\"\n}",
+        "options": {}
+      },
+      "id": "90e1f3d8-bc23-4411-89a1-558c49de831f",
+      "name": "Send Sales Notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1450,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://httpbin.org/post",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \"🤝 *New Partnership Inquiry* 🤝\\n*Name:* {{ $('Validate Input Data').item.json.name }}\\n*Company:* {{ $('Validate Input Data').item.json.company }}\\n*Email:* {{ $('Validate Input Data').item.json.email }}\\n*LinkedIn:* {{ $('Call Enrichment API').item.json.linkedin_url }}\\n*Message:* {{ $('Validate Input Data').item.json.message }}\"\n}",
+        "options": {}
+      },
+      "id": "fe5647a9-d3e2-45e3-85b4-ee8a7fbc26fa",
+      "name": "Send Partner Notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1450,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://httpbin.org/post",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \"🔧 *Support Ticket Routed* 🔧\\n*Lead:* {{ $('Validate Input Data').item.json.name }} ({{ $('Validate Input Data').item.json.company }})\\n*Message:* {{ $('Validate Input Data').item.json.message }}\"\n}",
+        "options": {}
+      },
+      "id": "67da3829-ae1e-4509-913a-fdfbcbcbe123",
+      "name": "Route Support Ticket",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1450,
+        450
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://httpbin.org/post",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \"ℹ️ *Low Priority Lead Logged* ℹ️\\n*Name:* {{ $('Validate Input Data').item.json.name }}\\n*Email:* {{ $('Validate Input Data').item.json.email }}\\n*Intent:* {{ $('Call Intent Classification API').item.json.intent }}\"\n}",
+        "options": {}
+      },
+      "id": "bb4e56c8-90fa-4001-aa1c-ef8a1e2fbcda",
+      "name": "Log Default Leads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1450,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"success\",\n  \"message\": \"Lead successfully processed by n8n workflow.\",\n  \"lead_id\": \"{{ $json.lead_id }}\"\n}",
+        "options": {}
+      },
+      "id": "a6789e21-0a56-4c4f-9efd-ceb1de9000a1",
+      "name": "Return Final Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        100
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "01af34c9-eb44-482f-89c0-f8dfab6e021a",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        100,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://httpbin.org/post",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"error\": \"Workflow Execution Failed\",\n  \"workflow\": \"{{ $workflow.name }}\",\n  \"error_details\": \"{{ $json.execution.error.message }}\",\n  \"execution_id\": \"{{ $execution.id }}\"\n}",
+        "options": {}
+      },
+      "id": "f5e1da2b-42fa-48b2-b1fa-22cd42b2b1fa",
+      "name": "Log Workflow Failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        320,
+        600
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Validate Input Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input Data": {
+      "main": [
+        [
+          {
+            "node": "Call Enrichment API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Enrichment API": {
+      "main": [
+        [
+          {
+            "node": "Call Intent Classification API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Intent Classification API": {
+      "main": [
+        [
+          {
+            "node": "Store Structured Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Structured Lead": {
+      "main": [
+        [
+          {
+            "node": "Return Final Response",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Route by Intent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Intent": {
+      "main": [
+        [
+          {
+            "node": "Send Sales Notification",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Partner Notification",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route Support Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Default Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Log Workflow Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "id": "aviara-lead-automation-workflow",
+  "meta": {}
+}
