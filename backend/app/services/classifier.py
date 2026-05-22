@@ -6,33 +6,50 @@ from app.core.config import settings
 
 logger = logging.getLogger("app.classifier")
 
-# Flag indicating whether LLM SDK is initialized
-llm_initialized = False
+# Flags indicating whether LLM providers are initialized
+gemini_initialized = False
+groq_initialized = False
 
 # Try initializing the Gemini API client
-if settings.GEMINI_API_KEY and settings.GEMINI_API_KEY != "your_gemini_api_key_here":
+if settings.GEMINI_API_KEY and settings.GEMINI_API_KEY.strip() not in ("", "your_gemini_api_key_here"):
     try:
         import google.generativeai as genai
         genai.configure(api_key=settings.GEMINI_API_KEY)
-        llm_initialized = True
+        gemini_initialized = True
         logger.info("Gemini LLM client successfully configured.")
     except Exception as e:
-        logger.error(f"Failed to initialize Gemini LLM client: {e}. Fallback logic will be used.")
+        logger.error(f"Failed to initialize Gemini LLM client: {e}.")
 else:
-    logger.info("Gemini API Key is not set or placeholder is used. Local rules-based engine will be used.")
+    logger.info("Gemini API Key is not set or placeholder is used.")
+
+# Check Groq API configuration
+if settings.GROQ_API_KEY and settings.GROQ_API_KEY.strip() not in ("", "your_groq_api_key_here"):
+    groq_initialized = True
+    logger.info("Groq API successfully configured.")
+else:
+    logger.info("Groq API Key is not set or placeholder is used.")
 
 
 async def classify_intent(message: str) -> Dict[str, Any]:
     """
-    Classifies the user intent using Gemini LLM if initialized.
-    Falls back to a structured rules-based classifier if Gemini is unavailable or errors out.
+    Classifies the user intent using Groq (preferred) or Gemini LLM if initialized.
+    Falls back to a structured rules-based classifier if LLMs are unavailable or error out.
     """
     msg_cleaned = message.strip()
     if not msg_cleaned:
         return {"intent": "other", "confidence": 1.0}
 
-    # 1. Attempt LLM classification
-    if llm_initialized:
+    # 1. Attempt Groq classification
+    if groq_initialized:
+        try:
+            intent_data = await _classify_with_groq(msg_cleaned)
+            if intent_data:
+                return intent_data
+        except Exception as e:
+            logger.error(f"Groq classification failed: {e}. Falling back to Gemini or rules engine.")
+
+    # 2. Attempt Gemini classification
+    if gemini_initialized:
         try:
             intent_data = await _classify_with_gemini(msg_cleaned)
             if intent_data:
@@ -40,8 +57,74 @@ async def classify_intent(message: str) -> Dict[str, Any]:
         except Exception as e:
             logger.error(f"Gemini classification failed: {e}. Falling back to rules engine.")
             
-    # 2. Heuristics fallback classification
+    # 3. Heuristics fallback classification
     return _classify_with_rules(msg_cleaned)
+
+
+async def _classify_with_groq(message: str) -> Dict[str, Any]:
+    """Helper that queries Groq API and parses the structured response."""
+    import httpx
+    
+    # Using llama-3.3-70b-versatile as it is highly capable and fast
+    model = "llama-3.3-70b-versatile"
+    
+    prompt = f"""
+    You are an automated lead classification system for an enterprise software agency.
+    Analyze the user's message and categorize it into exactly one of the following intents:
+    - sales_enquiry: Message expresses interest in buying services, products, hiring, pricing, custom builds, or scheduling a sales demo.
+    - partnership: Message discusses collaboration, integration partnership, reseller programs, or joint business opportunities.
+    - support: Message reports bugs, technical issues, requests help, or asks for customer service.
+    - spam: Message is advertising, unsolicited offers, marketing campaigns, crypto scams, or gibberish.
+    - other: General messages, simple greetings (e.g. "hi", "hello"), job applications, or text without a clear request.
+
+    Evaluate the message, assign a confidence score between 0.0 and 1.0, and return ONLY a valid JSON object matching the schema below.
+
+    JSON Schema:
+    {{
+      "intent": "sales_enquiry" | "partnership" | "support" | "spam" | "other",
+      "confidence": float
+    }}
+
+    User Message: "{message}"
+    """
+    
+    headers = {
+        "Authorization": f"Bearer {settings.GROQ_API_KEY}",
+        "Content-Type": "application/json"
+    }
+    
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "user", "content": prompt}
+        ],
+        "temperature": 0.0,
+        "response_format": {"type": "json_object"}
+    }
+    
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        response = await client.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            json=payload,
+            headers=headers
+        )
+        response.raise_for_status()
+        result = response.json()
+        
+    response_text = result["choices"][0]["message"]["content"].strip()
+    data = json.loads(response_text)
+    
+    # Ensure correct structure
+    if "intent" in data and "confidence" in data:
+        valid_intents = {"sales_enquiry", "partnership", "support", "spam", "other"}
+        if data["intent"] not in valid_intents:
+            data["intent"] = "other"
+        return {
+            "intent": data["intent"],
+            "confidence": float(data["confidence"])
+        }
+        
+    raise ValueError("Invalid format received from Groq API")
 
 
 async def _classify_with_gemini(message: str) -> Dict[str, Any]:

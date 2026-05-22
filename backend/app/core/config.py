@@ -13,6 +13,7 @@ class Settings(BaseSettings):
 
     # AI Config
     GEMINI_API_KEY: Optional[str] = None
+    GROQ_API_KEY: Optional[str] = None
 
     # Database
     MONGODB_URI: str = "mongodb://localhost:27017"
