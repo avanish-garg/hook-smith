@@ -1,4 +1,4 @@
-# AI-Powered Lead Automation System
+# Adhya An AI-Powered Lead Automation System
 
 A production-grade lead enrichment, classification, and orchestration pipeline designed for **Aviara Labs**. This project includes a FastAPI backend service and an n8n automation workflow that ingest webhooks, perform AI intent classification, auto-enrich business details, write results to a database, and trigger alerts.
 
