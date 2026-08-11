@@ -6,12 +6,12 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: aviara_fastapi_web
+    container_name: northline_fastapi_web
     ports:
       - "8000:8000"
     environment:
       - PROJECT_NAME=Lead Automation System
-      - API_KEY=aviara_super_secret_api_key_123
+      - API_KEY=northline_super_secret_api_key_123
       - GEMINI_API_KEY=${GEMINI_API_KEY}
       - MONGODB_URI=mongodb://mongodb:27017
       - MONGODB_DB_NAME=lead_automation
@@ -30,11 +30,11 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: aviara_celery_worker
+    container_name: northline_celery_worker
     command: celery -A app.tasks.worker.celery_app worker --loglevel=info
     environment:
       - PROJECT_NAME=Lead Automation System
-      - API_KEY=aviara_super_secret_api_key_123
+      - API_KEY=northline_super_secret_api_key_123
       - GEMINI_API_KEY=${GEMINI_API_KEY}
       - MONGODB_URI=mongodb://mongodb:27017
       - MONGODB_DB_NAME=lead_automation
@@ -51,7 +51,7 @@ services:
   # MongoDB Instance
   mongodb:
     image: mongo:6.0
-    container_name: aviara_mongodb
+    container_name: northline_mongodb
     ports:
       - "27017:27017"
     volumes:
@@ -61,7 +61,7 @@ services:
   # Redis Broker and Caching DB
   redis:
     image: redis:7-alpine
-    container_name: aviara_redis
+    container_name: northline_redis
     ports:
       - "6379:6379"
     volumes:
@@ -71,7 +71,7 @@ services:
   # n8n Workflow Automation Platform
   n8n:
     image: docker.n8n.io/n8nio/n8n:latest
-    container_name: aviara_n8n
+    container_name: northline_n8n
     ports:
       - "5678:5678"
     environment:

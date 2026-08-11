@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
 
     # API Security
-    API_KEY: str = "aviara_super_secret_api_key_123"
+    API_KEY: str = "northline_super_secret_api_key_123"
 
     # AI Config
     GEMINI_API_KEY: Optional[str] = None

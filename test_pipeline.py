@@ -4,7 +4,7 @@ import httpx
 
 # Configuration
 BASE_URL = "http://localhost:8000/api/v1"
-API_KEY = "aviara_super_secret_api_key_123"
+API_KEY = "northline_super_secret_api_key_123"
 
 headers = {
     "X-API-Key": API_KEY,

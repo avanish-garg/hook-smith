@@ -36,7 +36,7 @@ COMPANY_DB = {
     "amazon": ("https://linkedin.com/company/amazon", "5000+", "E-Commerce & Retail"),
     "netflix": ("https://linkedin.com/company/netflix", "1000-5000", "Entertainment & Media"),
     "tesla": ("https://linkedin.com/company/tesla", "5000+", "Automotive"),
-    "aviara labs": ("https://linkedin.com/company/aviara-labs", "11-50", "Artificial Intelligence"),
+    "northline labs": ("https://linkedin.com/company/northline-labs", "11-50", "Artificial Intelligence"),
 }
 
 # Domains that represent generic/free email providers
